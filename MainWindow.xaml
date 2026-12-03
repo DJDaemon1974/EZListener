@@ -135,19 +135,19 @@
                         <TextBlock x:Name="SubText" Grid.Row="1" FontSize="10.5" Foreground="{StaticResource LcdDimBrush}"
                                    TextTrimming="CharacterEllipsis" Text="Connecting…"/>
                         <UniformGrid Grid.Row="2" Columns="5" VerticalAlignment="Center">
-                            <StackPanel ToolTip="Integrated loudness of the track (EBU R128), LUFS">
+                            <StackPanel ToolTip="Integrated loudness (EBU R128), LUFS - measured live over what has been heard of this track">
                                 <TextBlock Text="LUFS" FontSize="8" Foreground="{StaticResource DimBrush}"/>
                                 <TextBlock x:Name="LufsText" Text="--" FontFamily="{StaticResource LcdFont}" FontSize="14" Foreground="{StaticResource LcdBrush}"/>
                             </StackPanel>
-                            <StackPanel ToolTip="Loudness range of the track, LU">
+                            <StackPanel ToolTip="Loudness range (EBU Tech 3342), LU - measured live over what has been heard of this track">
                                 <TextBlock Text="LRA" FontSize="8" Foreground="{StaticResource DimBrush}"/>
                                 <TextBlock x:Name="LraText" Text="--" FontFamily="{StaticResource LcdFont}" FontSize="14" Foreground="{StaticResource LcdBrush}"/>
                             </StackPanel>
-                            <StackPanel ToolTip="Dynamic range of the track (DR meter method), dB">
+                            <StackPanel ToolTip="Dynamic range (DR meter method), dB - measured live over what has been heard of this track">
                                 <TextBlock Text="DR" FontSize="8" Foreground="{StaticResource DimBrush}"/>
                                 <TextBlock x:Name="DrText" Text="--" FontFamily="{StaticResource LcdFont}" FontSize="14" Foreground="{StaticResource LcdBrush}"/>
                             </StackPanel>
-                            <StackPanel ToolTip="True peak of the track (4x oversampled), dBTP">
+                            <StackPanel ToolTip="True peak (4x oversampled), dBTP - measured live over what has been heard of this track">
                                 <TextBlock Text="TPP" FontSize="8" Foreground="{StaticResource DimBrush}"/>
                                 <TextBlock x:Name="TpText" Text="--" FontFamily="{StaticResource LcdFont}" FontSize="14" Foreground="{StaticResource LcdBrush}"/>
                             </StackPanel>

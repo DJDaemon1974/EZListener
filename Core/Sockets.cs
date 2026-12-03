@@ -255,7 +255,11 @@ public sealed class StationEvent
     public string Name { get; init; } = "";
     public int StationID { get; init; }
     public string StationName { get; init; } = "";
+    /// <summary>The envelope's Timestamp, on the server's clock.</summary>
     public DateTimeOffset Time { get; init; }
+
+    /// <summary>When this player received the message, on the local clock.</summary>
+    public DateTimeOffset Received { get; init; } = DateTimeOffset.Now;
     public bool Replay { get; init; }
     public JsonNode? Payload { get; init; }
     public JsonNode Raw { get; init; } = new JsonObject();

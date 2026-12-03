@@ -31,6 +31,11 @@ public sealed class PlayerCore : IDisposable
     private int _liveRetries;
     private bool _disposed;
 
+    // How far the server's clock is ahead of ours. Server epochs (StartedAt, TimeStamp) are
+    // turned into local time with it, or a skewed PC clock shifts the display and the clock.
+    private TimeSpan _serverAhead;
+    private bool _serverAheadKnown;
+
     public Settings Settings { get; }
     public EricadeApi Api { get; } = new();
     public AudioPlayer Audio { get; } = new();
@@ -182,8 +187,9 @@ public sealed class PlayerCore : IDisposable
             track.StationID = stationId;
             if (track.StationName.Length == 0) track.StationName = Stations.FirstOrDefault(s => s.StationID == stationId)?.Name ?? "";
             if (track.TimeStamp > 0)
-                track.AudibleFrom = DateTimeOffset.FromUnixTimeSeconds(track.TimeStamp).AddSeconds(OffsetOf(track));
-            ApplyNowPlaying(stationId, track, announce: false);
+                track.AudibleFrom = ToLocal(DateTimeOffset.FromUnixTimeSeconds(track.TimeStamp)).AddSeconds(OffsetOf(track));
+            // REST already names the song playout started: hold it back like a live event.
+            _ = ApplyNowPlayingLaterAsync(stationId, track, hold: true, announce: false);
         }
         catch (Exception e) when (IsNetworkError(e))
         {
@@ -212,6 +218,8 @@ public sealed class PlayerCore : IDisposable
     private void OnStationEvent(StationEvent e)
     {
         var station = e.StationName;
+        // Replays carry the time the cached message was built, not the time it was sent.
+        if (!e.Replay && e.Name.Length > 0 && e.Raw.Long("Timestamp") > 0) NoteServerTime(e.Time, e.Received);
         switch (e.Name)
         {
             case "welcome":
@@ -230,11 +238,11 @@ public sealed class PlayerCore : IDisposable
             case "now-playing":
             {
                 var track = Track.FromEventPayload(e.Payload, e.StationID, station);
-                var started = e.Payload.Epoch("StartedAt") ?? e.Time;
-                var offset = track.StreamingOffset > 0 ? track.StreamingOffset : e.Payload.Int("WebStreamingOffset");
-                offset = Math.Clamp(offset, 0, 120);
-                track.AudibleFrom = started.AddSeconds(offset);
-                _ = ApplyNowPlayingLaterAsync(e.StationID, track, e.Replay);
+                var started = ToLocal(e.Payload.Epoch("StartedAt") ?? e.Time);
+                var offset = e.Payload.Int("WebStreamingOffset");
+                if (offset <= 0) offset = OffsetOf(track);
+                track.AudibleFrom = started.AddSeconds(Math.Clamp(offset, 0, 120));
+                _ = ApplyNowPlayingLaterAsync(e.StationID, track, hold: !e.Replay, announce: !e.Replay);
                 break;
             }
 
@@ -292,7 +300,7 @@ public sealed class PlayerCore : IDisposable
                 if (on && (p.Str("Title").Length > 0 || p.Str("Artist").Length > 0))
                 {
                     var live = Track.FromEventPayload(p, e.StationID, station);
-                    live.AudibleFrom = e.Time;
+                    live.AudibleFrom = ToLocal(e.Time);
                     ApplyNowPlaying(e.StationID, live, announce: !e.Replay);
                 }
                 else if (!on) _ = RefreshNowPlayingAsync(e.StationID);
@@ -341,24 +349,37 @@ public sealed class PlayerCore : IDisposable
     private static bool SameTrack(Track? a, Track b) =>
         a is not null && a.TrackID == b.TrackID && a.DisplayTitle == b.DisplayTitle;
 
+    /// <summary>The web stream's buffer (WebStreamingOffset) is what web listeners hear; StreamingOffset is another stream's.</summary>
     private static int OffsetOf(Track t) =>
-        Math.Clamp(t.StreamingOffset > 0 ? t.StreamingOffset : t.WebStreamingOffset, 0, 120);
+        Math.Clamp(t.WebStreamingOffset > 0 ? t.WebStreamingOffset : t.StreamingOffset, 0, 120);
+
+    /// <summary>Learns the server's clock from a freshly sent message (whole seconds, so smoothed).</summary>
+    private void NoteServerTime(DateTimeOffset serverTime, DateTimeOffset received)
+    {
+        var sample = serverTime - received;
+        if (sample.Duration() > TimeSpan.FromHours(12)) return;
+        _serverAhead = _serverAheadKnown ? TimeSpan.FromTicks((long)(_serverAhead.Ticks * 0.8 + sample.Ticks * 0.2)) : sample;
+        _serverAheadKnown = true;
+    }
+
+    private DateTimeOffset ToLocal(DateTimeOffset serverTime) => serverTime - _serverAhead;
 
     /// <summary>
     /// The event fires when playout starts the song; listeners hear it one stream buffer later.
-    /// Hold the display back until then - except for replays, which are state, not news.
+    /// Hold the display back until then, so the song still heard stays shown with its clock
+    /// running. Replays are state, not news, and nothing is held when nothing is shown yet.
     /// </summary>
-    private async Task ApplyNowPlayingLaterAsync(int stationId, Track track, bool replay)
+    private async Task ApplyNowPlayingLaterAsync(int stationId, Track track, bool hold, bool announce)
     {
         var state = StateOf(stationId);
         var sequence = ++state.Sequence;
-        if (!replay && track.AudibleFrom is { } at)
+        if (hold && state.NowPlaying is not null && !SameTrack(state.NowPlaying, track) && track.AudibleFrom is { } at)
         {
             var wait = at - DateTimeOffset.Now;
             if (wait > TimeSpan.Zero) await Task.Delay(wait > TimeSpan.FromSeconds(120) ? TimeSpan.FromSeconds(120) : wait);
         }
         if (_disposed || sequence != state.Sequence) return;
-        ApplyNowPlaying(stationId, track, announce: !replay);
+        ApplyNowPlaying(stationId, track, announce);
     }
 
     private void ApplyNowPlaying(int stationId, Track track, bool announce)
@@ -380,6 +401,8 @@ public sealed class PlayerCore : IDisposable
 
         if (stationId != StationId || PodcastMode) return;
         CurrentTrack = track;
+        // The display flips when the new track becomes audible: from here on it is what is measured.
+        if (isNew) Audio.ResetLoudness();
         RaiseChanged();
 
         if (announce && isNew) TrackStarted?.Invoke(track);

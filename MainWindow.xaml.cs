@@ -29,6 +29,7 @@ public partial class MainWindow : Window
     private double _barL = -100, _barR = -100;
     private double _holdDb = -100;
     private double _holdAge;
+    private double _loudnessAge;
     private bool _seeking;
 
     public MainWindow(PlayerCore core, App app)
@@ -126,6 +127,9 @@ public partial class MainWindow : Window
 
         var title = track?.DisplayTitle ?? "";
         if (title.Length == 0) title = stationName;
+        else if (track is { TrackerType.Length: > 0 } &&
+                 !track.TrackerType.Equals("Podcast episode", StringComparison.OrdinalIgnoreCase))
+            title += $" ({track.TrackerType})";
         SetMarquee(title);
         MarqueeCanvas.ToolTip = title;
 
@@ -140,15 +144,10 @@ public partial class MainWindow : Window
         SubText.ToolTip = SubText.Text;
 
         var fd = track?.FileData;
-        LufsText.Text = Fmt.Num(fd?.Lufs);
-        LraText.Text = Fmt.Num(fd?.Lra);
-        DrText.Text = Fmt.Num(fd?.Dr, "0.#");
-        TpText.Text = Fmt.Num(fd?.TruePeak);
-        TpText.Foreground = (Brush)FindResource(fd?.TruePeak is > 0 ? "WarnBrush" : "LcdBrush");
+        UpdateLoudness();
 
         var format = new List<string>();
         if (fd is not null && fd.FormatLine().Length > 0) format.Add(fd.FormatLine());
-        if (track is { TrackerType.Length: > 0 }) format.Add(track.TrackerType);
         if (track?.Bpm is > 0) format.Add($"{track.Bpm.Value:0} BPM");
         if (track is { IsListenerRequested: true }) format.Add("listener request");
         if (_core.User is not null) format.Add("@" + _core.User.DisplayName);
@@ -253,6 +252,8 @@ public partial class MainWindow : Window
 
         UpdateClock();
         UpdateMeter(dt);
+        _loudnessAge += dt;
+        if (_loudnessAge >= 0.5) UpdateLoudness();
 
         if (_marqueeLoop > 0)
         {
@@ -340,6 +341,23 @@ public partial class MainWindow : Window
             PeakText.Text = text;
             PeakText.Foreground = (Brush)FindResource(playing && _holdDb >= -0.05 ? "ErrorBrush" : "LcdBrush");
         }
+    }
+
+    /// <summary>LUFS, LRA, DR and TPP measured from the stream, over what has been heard of the track.</summary>
+    private void UpdateLoudness()
+    {
+        _loudnessAge = 0;
+        var live = _core.Audio.State is PlayState.Playing or PlayState.Paused ? _core.Audio.Loudness : null;
+        SetText(LufsText, Fmt.Num(live?.Lufs));
+        SetText(LraText, Fmt.Num(live?.Lra));
+        SetText(DrText, Fmt.Num(live?.Dr, "0.#"));
+        SetText(TpText, Fmt.Num(live?.TruePeak));
+        TpText.Foreground = (Brush)FindResource(live?.TruePeak is > 0 ? "WarnBrush" : "LcdBrush");
+    }
+
+    private static void SetText(TextBlock block, string text)
+    {
+        if (block.Text != text) block.Text = text;
     }
 
     private static void SetBar(FrameworkElement bar, FrameworkElement mask, double db)

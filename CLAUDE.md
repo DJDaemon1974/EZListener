@@ -47,7 +47,8 @@ Everything under `Core\` is independent of the windows. `PlayerCore` owns the RE
 
 Station data rules that are easy to break:
 - Messages with `"Replay": 1` are cached **state**, not news: apply at once, never announce (no popup).
-- A live `now-playing` fires when playout starts the song; listeners hear it one stream buffer later. The display is held back by `Track.StreamingOffset` (fallback: payload `WebStreamingOffset`), and `Track.AudibleFrom` is what the clock counts from.
+- A live `now-playing` fires when playout starts the song; listeners hear it one stream buffer later. The display is held back by the payload's `WebStreamingOffset` (fallback `Track.WebStreamingOffset`, then `Track.StreamingOffset`, which is a different, shorter buffer), and `Track.AudibleFrom` is what the clock counts from.
+- Server epochs (`StartedAt`, `TimeStamp`) must go through `PlayerCore.ToLocal`: the server clock can be far off the PC's (40 s was seen). The skew is learnt from the `Timestamp` of every non-replay message.
 - Station data envelope: `Event`, `StationID`, `StationName`, `Timestamp`, optional `Replay`, `Payload`. Chat and admindata are flat (no `Payload`), except `admin-alert`.
 - `station-event` / `system-event` text is HTML-escaped on the wire (decode once); chat and alert text is raw.
 - Unknown `Event` values must be ignored (the protocol adds events without a version bump).
@@ -61,11 +62,11 @@ Station data rules that are easy to break:
 
 ### Loudness figures
 
-LUFS, LRA, DR and true peak come from the track's `FileData` block (static per track, `null` = not measured). The API has no sample-peak field, so PEAK and the L/R bars are measured live in `AudioPlayer.MeterProvider`, before the volume is applied. The UI label "TPP" is the owner's term for true peak.
+The main window measures everything live from the decoded stream, before the volume is applied: `Core\LoudnessMeter.cs` (fed by `AudioPlayer.MeterProvider`) computes LUFS (BS.1770-4 gating), LRA (EBU Tech 3342), DR (TT DR method, 3 s blocks) and true peak (4x polyphase), over what has been heard of the current track. `PlayerCore.ApplyNowPlaying` resets it when the displayed track changes, and every new `Play` starts a fresh meter. PEAK and the L/R bars are the momentary sample peak. The track info window still shows the static per-file figures from the track's `FileData` block (`null` = not measured). The UI label "TPP" is the owner's term for true peak.
 
 ### Audio (`Core\AudioPlayer.cs`)
 
-`MediaFoundationReader(url)` → `MeterProvider` (peak + volume) → `WaveOut`. Opening a network source blocks, so it runs on a pool thread; a generation counter discards results of a superseded `Play` and tells our own stop apart from a dropped stream. NAudio 3.x differs from 2.x: `ISampleProvider.Read(Span<float>)`, and `WaveOutEvent` is obsolete in favour of `WaveOut`. Check the package's XML docs rather than assuming the 2.x API.
+`MediaFoundationReader(url)` → `MeterProvider` (peak + volume) → `WaveOut`. Opening a network source blocks, so it runs on a pool thread; a generation counter discards results of a superseded `Play` and tells our own stop apart from a dropped stream. Stopping must drop every buffered sample: live has no pause, Stop silences the output at once and disposes the reader, and each live connection gets a unique `nocache=` query so Media Foundation's network cache cannot replay old audio under current titles. On connect the server sends ~11.5 s of backlog at once (192 kbps), which is what `WebStreamingOffset` (12 s) compensates for. NAudio 3.x differs from 2.x: `ISampleProvider.Read(Span<float>)`, and `WaveOutEvent` is obsolete in favour of `WaveOut`. Check the package's XML docs rather than assuming the 2.x API.
 
 ### Project quirks
 

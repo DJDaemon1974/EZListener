@@ -62,6 +62,12 @@ public sealed class AudioPlayer : IDisposable
         }
         SetState(PlayState.Connecting);
 
+        // A live stream must start from what is on air now. Media Foundation's network source
+        // keeps a cache keyed by the address, and a reopened stream could otherwise begin with
+        // audio from the last session - correct titles over old sound. A new address per
+        // connection never matches a cache entry. (Url keeps the station's own address.)
+        var source = live ? FreshAddress(url) : url;
+
         // Opening a network source blocks until the first data arrives, so it runs off the UI thread.
         Task.Run(() =>
         {
@@ -69,7 +75,7 @@ public sealed class AudioPlayer : IDisposable
             IWavePlayer? output = null;
             try
             {
-                reader = new MediaFoundationReader(url);
+                reader = new MediaFoundationReader(source);
                 var meter = new MeterProvider(reader.ToSampleProvider()) { Volume = _volume };
                 output = new WaveOut();
                 output.PlaybackStopped += (_, e) => OnPlaybackStopped(gen, e);
@@ -143,6 +149,12 @@ public sealed class AudioPlayer : IDisposable
         }
     }
 
+    /// <summary>Loudness of what has been played since the last reset; null when nothing plays.</summary>
+    public LoudnessFigures? Loudness => _meter?.Loudness.Snapshot();
+
+    /// <summary>A new track is being heard: the loudness figures start over.</summary>
+    public void ResetLoudness() => _meter?.Loudness.RequestReset();
+
     /// <summary>The highest sample magnitude per channel since the last call (linear, 0..1+).</summary>
     public (float Left, float Right) TakePeaks()
     {
@@ -161,12 +173,19 @@ public sealed class AudioPlayer : IDisposable
                          _reader.CurrentTime >= _reader.TotalTime - TimeSpan.FromSeconds(3);
             if (e.Exception is not null) ErrorText = Simplify(e.Exception);
         }
-        Teardown();
+        Teardown(alreadyStopped: true);
         SetState(reachedEnd || IsLive ? PlayState.Stopped : (ErrorText.Length > 0 ? PlayState.Error : PlayState.Stopped));
         Ended?.Invoke(reachedEnd);
     }
 
-    private void Teardown()
+    private static string FreshAddress(string url) =>
+        url + (url.Contains('?') ? "&" : "?") + "nocache=" + DateTime.UtcNow.Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// Drops the output and the reader, and with them every buffered sample: nothing of this
+    /// session is heard after it, and the next Play opens a new connection.
+    /// </summary>
+    private void Teardown(bool alreadyStopped = false)
     {
         MediaFoundationReader? reader;
         IWavePlayer? output;
@@ -181,10 +200,16 @@ public sealed class AudioPlayer : IDisposable
         }
         if (reader is null && output is null) return;
 
+        // Silence at once, so the old buffers cannot overlap a new start. (Not from inside
+        // PlaybackStopped: the device has stopped already, and Stop would wait for that thread.)
+        if (!alreadyStopped)
+        {
+            try { output?.Stop(); } catch (Exception) { /* device already gone */ }
+        }
+
         // Closing a network source can take a moment; never make the UI wait for it.
         Task.Run(() =>
         {
-            try { output?.Stop(); } catch (Exception) { /* device already gone */ }
             try { output?.Dispose(); } catch (Exception) { }
             try { reader?.Dispose(); } catch (Exception) { }
         });
@@ -210,7 +235,7 @@ public sealed class AudioPlayer : IDisposable
 
     public void Dispose() => Teardown();
 
-    /// <summary>Applies the volume and keeps the per-channel sample peak of the signal before it.</summary>
+    /// <summary>Applies the volume; measures the per-channel sample peak and the loudness of the signal before it.</summary>
     private sealed class MeterProvider(ISampleProvider source) : ISampleProvider
     {
         private readonly int _channels = Math.Max(1, source.WaveFormat.Channels);
@@ -219,10 +244,12 @@ public sealed class AudioPlayer : IDisposable
 
         public float Volume { get; set; } = 1f;
         public WaveFormat WaveFormat => source.WaveFormat;
+        public LoudnessMeter Loudness { get; } = new(source.WaveFormat.SampleRate, source.WaveFormat.Channels);
 
         public int Read(Span<float> buffer)
         {
             var read = source.Read(buffer);
+            Loudness.Process(buffer[..read]);
             float l = 0, r = 0;
             var vol = Volume;
             for (var i = 0; i < read; i++)
