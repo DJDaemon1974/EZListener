@@ -408,6 +408,9 @@ public sealed class ActivityItem
     public string Severity { get; init; } = "information";
     public string Text { get; init; } = "";
     public string TimeText => Time.ToLocalTime().ToString("HH:mm:ss");
+
+    /// <summary>What a listener does or is warned about, as opposed to routine programme and connection state.</summary>
+    public bool IsHighlight => Kind is "request" or "rating" or "override" or "station-event" or "system-event";
 }
 
 public sealed class UserSession

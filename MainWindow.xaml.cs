@@ -154,7 +154,14 @@ public partial class MainWindow : Window
         if (_core.User is not null) format.Add("@" + _core.User.DisplayName);
         FormatText.Text = string.Join(" · ", format);
 
-        PlayButton.Content = audio.State == PlayState.Playing && _core.PodcastMode ? "⏸" : "▶";
+        // One button: start / stop for the live stream, play / pause for a podcast episode.
+        (PlayButton.Content, PlayButton.ToolTip) = audio.State switch
+        {
+            PlayState.Playing when _core.PodcastMode => ("⏸", "Pause (Space)"),
+            PlayState.Playing or PlayState.Connecting => ("■", "Stop (Space)"),
+            _ when _core.LiveWanted => ("■", "Stop reconnecting (Space)"),
+            _ => ("▶", "Play (Space)"),
+        };
         StateGlyph.Text = audio.State switch
         {
             PlayState.Playing => "▶",
@@ -369,13 +376,7 @@ public partial class MainWindow : Window
         }
     }
 
-    private void Play_Click(object sender, RoutedEventArgs e)
-    {
-        if (_core.PodcastMode) _core.TogglePlay();
-        else if (_core.Audio.State is not (PlayState.Playing or PlayState.Connecting)) _core.PlayLive();
-    }
-
-    private void Stop_Click(object sender, RoutedEventArgs e) => _core.Stop();
+    private void Play_Click(object sender, RoutedEventArgs e) => _core.TogglePlay();
 
     private void Volume_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {

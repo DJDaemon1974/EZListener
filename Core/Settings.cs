@@ -17,6 +17,9 @@ public sealed class Settings
     public bool NotifyAdminAlerts { get; set; } = true;
     public bool TrayHintShown { get; set; }
 
+    /// <summary>Station feed: every event, or only requests, ratings and alerts.</summary>
+    public bool FeedAllEvents { get; set; } = true;
+
     /// <summary>Origin header for the chat and alerts sockets. Empty sends none (a non-browser client).</summary>
     public string WebSocketOrigin { get; set; } = "";
 

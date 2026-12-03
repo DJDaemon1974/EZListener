@@ -11,6 +11,9 @@
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
 
+        <CheckBox x:Name="AllEventsBox" HorizontalAlignment="Right" VerticalAlignment="Center" Content="All events"
+                  ToolTip="Show every station event: tracks on air, next up, request queue and connection. Clear it to see only requests, ratings and alerts."
+                  Click="AllEvents_Click"/>
         <StackPanel Orientation="Horizontal">
             <ToggleButton x:Name="FeedTab" Style="{StaticResource Tgl}" Content="STATION FEED" Height="24" Padding="10,2" Margin="0"
                           IsChecked="True" Click="FeedTab_Click"/>

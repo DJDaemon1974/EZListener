@@ -178,9 +178,7 @@
                 </Grid.ColumnDefinitions>
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                     <Button x:Name="PlayButton" Style="{StaticResource MiniBtn}" Margin="0" Width="30" Height="22"
-                            FontFamily="Segoe UI Symbol" FontSize="11" Content="▶" ToolTip="Play / pause (Space)" Click="Play_Click"/>
-                    <Button x:Name="StopButton" Style="{StaticResource MiniBtn}" Width="26" Height="22"
-                            FontFamily="Segoe UI Symbol" FontSize="11" Content="■" ToolTip="Stop" Click="Stop_Click"/>
+                            FontFamily="Segoe UI Symbol" FontSize="11" Content="▶" ToolTip="Play (Space)" Click="Play_Click"/>
                     <TextBlock Text="VOL" FontSize="8.5" Foreground="{StaticResource DimBrush}" VerticalAlignment="Center" Margin="9,0,4,0"/>
                     <Slider x:Name="VolumeSlider" Width="72" Style="{StaticResource SlimSlider}" Minimum="0" Maximum="100"
                             VerticalAlignment="Center" ValueChanged="Volume_ValueChanged" ToolTip="Volume"/>

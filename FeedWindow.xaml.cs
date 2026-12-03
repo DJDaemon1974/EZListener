@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Data;
 using EZListener.Core;
 
 namespace EZListener;
@@ -12,6 +13,7 @@ public partial class FeedWindow : Window
 {
     private readonly PlayerCore _core;
     private readonly App _app;
+    private readonly ListCollectionView _feed;
 
     public FeedWindow(PlayerCore core, App app)
     {
@@ -19,7 +21,10 @@ public partial class FeedWindow : Window
         _app = app;
         InitializeComponent();
 
-        FeedList.ItemsSource = core.Activity;
+        // A view of its own, so the filter does not leak into anything else bound to the collection.
+        _feed = new ListCollectionView(core.Activity) { Filter = ShowInFeed };
+        FeedList.ItemsSource = _feed;
+        AllEventsBox.IsChecked = core.Settings.FeedAllEvents;
         AlertList.ItemsSource = core.Alerts;
         core.Changed += Refresh;
         Closed += (_, _) => core.Changed -= Refresh;
@@ -37,6 +42,7 @@ public partial class FeedWindow : Window
         AlertTab.IsChecked = alerts;
         FeedList.Visibility = alerts ? Visibility.Collapsed : Visibility.Visible;
         AlertPane.Visibility = alerts ? Visibility.Visible : Visibility.Collapsed;
+        AllEventsBox.Visibility = alerts ? Visibility.Collapsed : Visibility.Visible;
         Refresh();
     }
 
@@ -57,9 +63,22 @@ public partial class FeedWindow : Window
             var socket = _core.StationSocket;
             var queue = _core.RequestQueue;
             StatusText.Text = $"Station data WebSocket: {socket.Status}" + (queue.Length > 0 ? $" · {queue}" : "") +
-                              (_core.Activity.Count == 0 ? " · nothing has happened yet" : "");
+                              (_feed.Count > 0 ? "" : _core.Settings.FeedAllEvents
+                                  ? " · nothing has happened yet"
+                                  : " · no requests, ratings or alerts yet");
         }
         AlertTab.Content = _core.UnreadAlerts > 0 ? $"ADMIN ALERTS ({_core.UnreadAlerts})" : "ADMIN ALERTS";
+    }
+
+    private bool ShowInFeed(object item) =>
+        _core.Settings.FeedAllEvents || item is ActivityItem { IsHighlight: true };
+
+    private void AllEvents_Click(object sender, RoutedEventArgs e)
+    {
+        _core.Settings.FeedAllEvents = AllEventsBox.IsChecked == true;
+        _core.Settings.Save();
+        _feed.Refresh();
+        Refresh();
     }
 
     private void FeedTab_Click(object sender, RoutedEventArgs e) => Select(alerts: false);

@@ -27,6 +27,7 @@ public sealed class PlayerCore : IDisposable
     private readonly Dictionary<int, StationState> _stations = [];
     private readonly DispatcherTimer _sessionTimer;
     private bool _wantLive;
+    private bool _stationSocketWasReady;
     private int _liveRetries;
     private bool _disposed;
 
@@ -79,7 +80,7 @@ public sealed class PlayerCore : IDisposable
         Admin = new AdminDataSocket(ct => Api.AdminTicketAsync(User?.UserToken ?? throw new ApiException("Sign in first.", 401), ct));
         Chat.Origin = Admin.Origin = settings.WebSocketOrigin;
 
-        StationSocket.StateChanged += () => Ui(RaiseChanged);
+        StationSocket.StateChanged += () => Ui(OnStationSocketStateChanged);
         StationSocket.Event += e => Ui(() => OnStationEvent(e));
 
         Chat.StateChanged += () => Ui(RaiseChanged);
@@ -110,6 +111,9 @@ public sealed class PlayerCore : IDisposable
     public string PlaylistNow => PodcastMode ? "" : StateOf(StationId).PlaylistNow;
     public string RequestQueue => StateOf(StationId).RequestQueue;
     public bool IsPlaying => Audio.State is PlayState.Playing or PlayState.Connecting or PlayState.Paused;
+
+    /// <summary>The live stream should be on: playing, connecting, or waiting to reconnect after a drop.</summary>
+    public bool LiveWanted => _wantLive && !PodcastMode;
 
     private StationState StateOf(int id)
     {
@@ -192,6 +196,19 @@ public sealed class PlayerCore : IDisposable
 
     // ----------------------------------------------------------- station events
 
+    /// <summary>Connection losses and recoveries go in the feed, so a quiet feed can be told from a dead one.</summary>
+    private void OnStationSocketStateChanged()
+    {
+        var ready = StationSocket.State == SocketState.Ready;
+        if (ready != _stationSocketWasReady)
+        {
+            _stationSocketWasReady = ready;
+            AddActivity("", "connection", ready ? "information" : "medium",
+                ready ? "Station data: connected" : $"Station data: {StationSocket.Status}");
+        }
+        RaiseChanged();
+    }
+
     private void OnStationEvent(StationEvent e)
     {
         var station = e.StationName;
@@ -222,9 +239,15 @@ public sealed class PlayerCore : IDisposable
             }
 
             case "next-up":
-                StateOf(e.StationID).NextUp = Track.FromEventPayload(e.Payload, e.StationID, station);
+            {
+                var state = StateOf(e.StationID);
+                var next = Track.FromEventPayload(e.Payload, e.StationID, station);
+                // Replays after a reconnect repeat what is already known: only a change is news.
+                if (!SameTrack(state.NextUp, next)) AddActivity(station, "next up", "information", "Next up: " + next.DisplayTitle);
+                state.NextUp = next;
                 if (e.StationID == StationId) RaiseChanged();
                 break;
+            }
 
             case "now-playing-on-playlist":
                 StateOf(e.StationID).PlaylistNow = e.Payload.Str("NowPlayingOnPlaylist");
@@ -281,8 +304,12 @@ public sealed class PlayerCore : IDisposable
                 var stats = e.Payload.Arr("RequestStatistics").FirstOrDefault();
                 var queued = stats.Str("TracksInQueue");
                 var wait = stats.Str("ExpectedWaitingTime");
-                StateOf(e.StationID).RequestQueue = queued.Length == 0 || queued == "0" ? "" :
+                var state = StateOf(e.StationID);
+                var queue = queued.Length == 0 || queued == "0" ? "" :
                     $"{queued} in the request queue" + (wait.Length > 0 ? $", wait {wait}" : "");
+                if (queue != state.RequestQueue)
+                    AddActivity(station, "request line", "information", queue.Length > 0 ? queue : "The request queue is empty");
+                state.RequestQueue = queue;
                 if (e.StationID == StationId) RaiseChanged();
                 break;
             }
@@ -310,6 +337,9 @@ public sealed class PlayerCore : IDisposable
             // "subscribed", "pong" and any event type added later need no action.
         }
     }
+
+    private static bool SameTrack(Track? a, Track b) =>
+        a is not null && a.TrackID == b.TrackID && a.DisplayTitle == b.DisplayTitle;
 
     private static int OffsetOf(Track t) =>
         Math.Clamp(t.StreamingOffset > 0 ? t.StreamingOffset : t.WebStreamingOffset, 0, 120);
@@ -341,11 +371,17 @@ public sealed class PlayerCore : IDisposable
         // What was "next" is now playing.
         if (state.NextUp is not null && state.NextUp.TrackID == track.TrackID && track.TrackID != 0) state.NextUp = null;
 
+        var isNew = !SameTrack(previous, track);
+        if (isNew)
+        {
+            var station = track.StationName.Length > 0 ? track.StationName : Stations.FirstOrDefault(s => s.StationID == stationId)?.Name ?? "";
+            AddActivity(station, "on air", "information", "On air: " + track.DisplayTitle);
+        }
+
         if (stationId != StationId || PodcastMode) return;
         CurrentTrack = track;
         RaiseChanged();
 
-        var isNew = previous is null || previous.TrackID != track.TrackID || previous.DisplayTitle != track.DisplayTitle;
         if (announce && isNew) TrackStarted?.Invoke(track);
     }
 
@@ -411,6 +447,9 @@ public sealed class PlayerCore : IDisposable
                 break;
             case PlayState.Playing or PlayState.Connecting:
                 Stop();
+                break;
+            case var _ when LiveWanted:
+                Stop(); // cancels the pending reconnect after a dropped stream
                 break;
             default:
                 if (PodcastMode && Audio.Url.Length > 0) Audio.Play(Audio.Url, live: false);
