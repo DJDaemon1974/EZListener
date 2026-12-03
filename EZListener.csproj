@@ -14,6 +14,9 @@
     <Product>EZListener</Product>
     <Description>Compact media player for ericade.radio</Description>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <!-- The repository uses SHA-256 object IDs; the SDK's SourceLink only accepts 40-character
+         SHA-1 commit hashes and fails the build on them. -->
+    <EnableSourceLink>false</EnableSourceLink>
   </PropertyGroup>
 
   <ItemGroup>
