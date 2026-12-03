@@ -1,0 +1,118 @@
+<Window x:Class="EZListener.ChatWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="EZListener - Chat" Width="440" Height="540" MinWidth="320" MinHeight="300"
+        Background="{StaticResource BgBrush}" UseLayoutRounding="True" FontFamily="Segoe UI"
+        WindowStartupLocation="CenterScreen">
+    <Grid Margin="10">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- Who, how many, bridge -->
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <StackPanel>
+                <TextBlock x:Name="WhoText" Foreground="{StaticResource TextBrush}" FontSize="12" TextTrimming="CharacterEllipsis"/>
+                <TextBlock x:Name="StatusText" Foreground="{StaticResource DimBrush}" FontSize="10.5" TextTrimming="CharacterEllipsis"/>
+            </StackPanel>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                <Button x:Name="ReconnectButton" Style="{StaticResource Btn}" Content="Reconnect" Click="Reconnect_Click"
+                        Visibility="Collapsed" Margin="0,0,6,0"/>
+                <Button x:Name="SignButton" Style="{StaticResource Btn}" Content="Sign in…" Click="Sign_Click"/>
+            </StackPanel>
+        </Grid>
+
+        <ListBox x:Name="MessageList" Grid.Row="1" Margin="0,8,0,0" ScrollViewer.CanContentScroll="False">
+            <ListBox.ItemTemplate>
+                <DataTemplate>
+                    <StackPanel Margin="0,1" Background="Transparent">
+                        <StackPanel.ContextMenu>
+                            <ContextMenu>
+                                <MenuItem Header="Reply" Click="Reply_Click"/>
+                                <MenuItem Header="React…" Click="React_Click"/>
+                                <MenuItem Header="Copy text" Click="Copy_Click"/>
+                            </ContextMenu>
+                        </StackPanel.ContextMenu>
+                        <TextBlock Text="{Binding ReplyLine}" FontSize="10.5" Foreground="{StaticResource DimBrush}"
+                                   TextTrimming="CharacterEllipsis" FontStyle="Italic"
+                                   Visibility="{Binding HasReply, Converter={StaticResource BoolVis}}"/>
+                        <TextBlock TextWrapping="Wrap">
+                            <Run Text="{Binding TimeText, Mode=OneWay}" Foreground="{StaticResource DimBrush}" FontSize="10.5"/>
+                            <Run Text="{Binding Name, Mode=OneWay}" Foreground="{StaticResource AccentBrush}" FontWeight="SemiBold"/>
+                        </TextBlock>
+                        <TextBlock Text="{Binding Text}" TextWrapping="Wrap" FontSize="12.5" Margin="0,1,0,0"
+                                   Visibility="{Binding HasText, Converter={StaticResource BoolVis}}"/>
+                        <ItemsControl ItemsSource="{Binding Images}" Visibility="{Binding HasImages, Converter={StaticResource BoolVis}}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Image Source="{Binding URL}" MaxHeight="150" MaxWidth="280" HorizontalAlignment="Left"
+                                           Margin="0,3,0,0" Stretch="Uniform"/>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <ItemsControl ItemsSource="{Binding Reactions}" Margin="0,3,0,0"
+                                      Visibility="{Binding HasReactions, Converter={StaticResource BoolVis}}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <WrapPanel/>
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Button Style="{StaticResource Btn}" Content="{Binding Label}" Padding="5,0" Margin="0,0,4,2"
+                                            FontSize="11.5" FontFamily="Segoe UI Emoji, Segoe UI Symbol, Segoe UI"
+                                            Focusable="False" Click="Reaction_Click"
+                                            ToolTip="Click to add or remove your own reaction"/>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+
+        <!-- Reply banner -->
+        <Border x:Name="ReplyBanner" Grid.Row="2" Margin="0,6,0,0" Padding="6,3" Visibility="Collapsed"
+                Background="#17324A" BorderBrush="{StaticResource LineBrush}" BorderThickness="1">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock x:Name="ReplyText" Foreground="{StaticResource TextBrush}" FontSize="11" TextTrimming="CharacterEllipsis"
+                           VerticalAlignment="Center"/>
+                <Button Grid.Column="1" Style="{StaticResource Btn}" Content="✕" Padding="5,0" FontSize="9" Click="CancelReply_Click"/>
+            </Grid>
+        </Border>
+
+        <Grid Grid.Row="3" Margin="0,6,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <TextBox x:Name="InputBox" MaxLength="500" KeyDown="Input_KeyDown" FontSize="12.5"/>
+            <Button x:Name="SendButton" Grid.Column="1" Style="{StaticResource Btn}" Content="Send" Margin="6,0,0,0"
+                    Click="Send_Click"/>
+        </Grid>
+
+        <TextBlock x:Name="ErrorText" Grid.Row="4" Margin="0,5,0,0" FontSize="11" Foreground="{StaticResource WarnBrush}"
+                   TextWrapping="Wrap" Visibility="Collapsed"/>
+
+        <!-- Emoji picker for reactions -->
+        <Popup x:Name="EmojiPopup" StaysOpen="False" Placement="MousePoint" AllowsTransparency="True">
+            <Border Background="{StaticResource BgBrush}" BorderBrush="{StaticResource LcdDimBrush}" BorderThickness="1" Padding="4">
+                <ScrollViewer MaxHeight="220" Width="296" VerticalScrollBarVisibility="Auto">
+                    <WrapPanel x:Name="EmojiPanel"/>
+                </ScrollViewer>
+            </Border>
+        </Popup>
+    </Grid>
+</Window>

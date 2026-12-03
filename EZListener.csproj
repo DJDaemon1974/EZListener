@@ -1,0 +1,29 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <!-- Windows Forms is only used for the notification-area (tray) icon. -->
+    <UseWindowsForms>true</UseWindowsForms>
+    <AssemblyName>EZListener</AssemblyName>
+    <RootNamespace>EZListener</RootNamespace>
+    <Version>1.0.0</Version>
+    <Product>EZListener</Product>
+    <Description>Compact media player for ericade.radio</Description>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Keep WPF type names unambiguous: WinForms/Drawing are referenced explicitly where needed. -->
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="NAudio" Version="3.3.0" />
+  </ItemGroup>
+
+</Project>
