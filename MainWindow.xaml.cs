@@ -367,7 +367,18 @@ public partial class MainWindow : Window
         SetText(LraText, Fmt.Num(live?.Lra));
         SetText(DrText, Fmt.Num(live?.Dr, "0.#"));
         SetText(TpText, Fmt.Num(live?.TruePeak));
-        TpText.Foreground = (Brush)FindResource(live?.TruePeak is > 0 ? "WarnBrush" : "LcdBrush");
+        TpText.Foreground = (Brush)FindResource(TruePeakBrush(live?.TruePeak));
+    }
+
+    /// <summary>
+    /// Green below -1.0 dBTP, orange from -1.0 up to 0.0, red from +0.1: any positive true peak
+    /// means inter-sample clipping. Judged on the value as shown (one decimal).
+    /// </summary>
+    private static string TruePeakBrush(double? dbtp)
+    {
+        if (dbtp is not { } v) return "LcdBrush";
+        var shown = Math.Round(v, 1, MidpointRounding.AwayFromZero);
+        return shown >= 0.1 ? "ErrorBrush" : shown < -1.0 ? "LcdBrush" : "WarnBrush";
     }
 
     private static void SetText(TextBlock block, string text)
