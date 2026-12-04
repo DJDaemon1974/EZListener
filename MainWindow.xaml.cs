@@ -133,15 +133,7 @@ public partial class MainWindow : Window
         SetMarquee(title);
         MarqueeCanvas.ToolTip = title;
 
-        var failed = audio.State == PlayState.Error;
-        SubText.Foreground = (Brush)FindResource(failed ? "ErrorBrush" : "LcdDimBrush");
-        SubText.Text = audio.State switch
-        {
-            PlayState.Error => "Playback failed: " + audio.ErrorText,
-            PlayState.Connecting => _core.PodcastMode ? "Opening the episode…" : "Connecting to the stream…",
-            _ => SubLine(track, station),
-        };
-        SubText.ToolTip = SubText.Text;
+        UpdateSubText();
 
         var fd = track?.FileData;
         UpdateLoudness();
@@ -170,7 +162,7 @@ public partial class MainWindow : Window
             _ => "■",
         };
         StateGlyph.Foreground = (Brush)FindResource(
-            failed ? "ErrorBrush" : audio.State == PlayState.Playing ? "LcdBrush" : "LcdDimBrush");
+            audio.State == PlayState.Error ? "ErrorBrush" : audio.State == PlayState.Playing ? "LcdBrush" : "LcdDimBrush");
 
         SetLed(LedStationDot, LedStation, _core.StationSocket);
         SetLed(LedChatDot, LedChat, _core.Chat, _core.User is null ? "sign in to connect" : null);
@@ -184,10 +176,28 @@ public partial class MainWindow : Window
         MarkStations();
     }
 
+    private void UpdateSubText()
+    {
+        var audio = _core.Audio;
+        var failed = audio.State == PlayState.Error;
+        var text = audio.State switch
+        {
+            PlayState.Error => "Playback failed: " + audio.ErrorText,
+            PlayState.Connecting => _core.PodcastMode ? "Opening the episode…" : "Connecting to the stream…",
+            _ => SubLine(_core.CurrentTrack, _core.CurrentStation),
+        };
+        if (SubText.Text == text) return;
+        SubText.Foreground = (Brush)FindResource(failed ? "ErrorBrush" : "LcdDimBrush");
+        SubText.Text = text;
+        SubText.ToolTip = text;
+    }
+
     private string SubLine(Track? track, Station? station)
     {
         if (_core.PodcastMode)
         {
+            // What is on in the episode right now, from its PlayList and the playback position.
+            if (_core.PodcastSegment is { Length: > 0 } segment) return "♪ " + segment;
             var parts = new[] { track?.Album ?? "", track?.CreationDateHR ?? "" }.Where(p => p.Length > 0);
             return string.Join(" · ", parts);
         }
@@ -253,7 +263,12 @@ public partial class MainWindow : Window
         UpdateClock();
         UpdateMeter(dt);
         _loudnessAge += dt;
-        if (_loudnessAge >= 0.5) UpdateLoudness();
+        if (_loudnessAge >= 0.5)
+        {
+            UpdateLoudness();
+            // The podcast segment follows the playback position, not an event.
+            if (_core.PodcastMode && IsVisible) UpdateSubText();
+        }
 
         if (_marqueeLoop > 0)
         {

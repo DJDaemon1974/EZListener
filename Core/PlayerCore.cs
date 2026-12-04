@@ -115,6 +115,35 @@ public sealed class PlayerCore : IDisposable
     public Track? NextUp => PodcastMode ? null : StateOf(StationId).NextUp;
     public string PlaylistNow => PodcastMode ? "" : StateOf(StationId).PlaylistNow;
     public string RequestQueue => StateOf(StationId).RequestQueue;
+
+    /// <summary>
+    /// What is on in the podcast episode at the playback position, from its PlayList: the host's
+    /// links (DJ Daemon, Coreus) read as "Narration", except station jingles ("ericade.radio …").
+    /// At most 60 characters; "" when not known.
+    /// </summary>
+    public string PodcastSegment
+    {
+        get
+        {
+            if (!PodcastMode || CurrentTrack is not { Chapters.Count: > 0 } track) return "";
+            if (Audio.State is not (PlayState.Playing or PlayState.Paused)) return "";
+            var position = Audio.Position;
+            PlaylistEntry? current = null;
+            foreach (var entry in track.Chapters)
+            {
+                if (entry.At > position) break;
+                current = entry;
+            }
+            if (current is null) return "";
+            // Station jingles name the host too ("…with your host DJ Daemon"): they stay as they are.
+            var jingle = current.Text.StartsWith("ericade.radio", StringComparison.OrdinalIgnoreCase);
+            var text = !jingle && (current.Text.Contains("DJ Daemon", StringComparison.OrdinalIgnoreCase) ||
+                                   current.Text.Contains("Coreus", StringComparison.OrdinalIgnoreCase))
+                ? "Narration"
+                : current.Text;
+            return text.Length > 60 ? text[..59].TrimEnd() + "…" : text;
+        }
+    }
     public bool IsPlaying => Audio.State is PlayState.Playing or PlayState.Connecting or PlayState.Paused;
 
     /// <summary>The live stream should be on: playing, connecting, or waiting to reconnect after a drop.</summary>

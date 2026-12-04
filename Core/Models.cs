@@ -1,8 +1,59 @@
 using System.Globalization;
 using System.Net;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 
 namespace EZListener.Core;
+
+/// <summary>One entry of a podcast episode's PlayList: where in the file it starts, and what it is.</summary>
+public sealed record PlaylistEntry(TimeSpan At, string Text)
+{
+    private static readonly Regex Stamp = new(@"(?:(\d{2}):)?(\d{2}):(\d{2})", RegexOptions.Compiled);
+
+    /// <summary>
+    /// The PlayList is one string of entries run together without separators:
+    /// "00:00 Intro00:06 DJ Daemon welcomes you…01:03:40 Station ID." Text may end in a digit
+    /// just before the next stamp ("jingle 310:21"), and clock times can appear in the text, so a
+    /// stamp only counts if it does not go backwards and lies within the episode.
+    /// </summary>
+    public static IReadOnlyList<PlaylistEntry> Parse(string playList, double lengthSeconds)
+    {
+        var stamps = new List<(int Index, int End, TimeSpan At)>();
+        var limit = lengthSeconds > 0 ? TimeSpan.FromSeconds(lengthSeconds + 5) : TimeSpan.MaxValue;
+        var last = TimeSpan.MinValue;
+        foreach (Match m in Stamp.Matches(playList))
+        {
+            var mm = int.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture);
+            var ss = int.Parse(m.Groups[3].Value, CultureInfo.InvariantCulture);
+            if (ss >= 60) continue;
+
+            // HH:MM:SS first; if that does not fit, the "HH:" was the end of the text before it.
+            (int Index, TimeSpan At)? pick = null;
+            if (m.Groups[1].Success && mm < 60)
+            {
+                var full = new TimeSpan(int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture), mm, ss);
+                if (full >= last && full <= limit) pick = (m.Index, full);
+            }
+            if (pick is null)
+            {
+                var short_ = new TimeSpan(0, mm, ss);
+                if (short_ >= last && short_ <= limit) pick = (m.Groups[2].Index, short_);
+            }
+            if (pick is not { } p) continue;
+            stamps.Add((p.Index, m.Index + m.Length, p.At));
+            last = p.At;
+        }
+
+        var entries = new List<PlaylistEntry>();
+        for (var i = 0; i < stamps.Count; i++)
+        {
+            var end = i + 1 < stamps.Count ? stamps[i + 1].Index : playList.Length;
+            var text = playList[stamps[i].End..end].Trim();
+            if (text.Length > 0) entries.Add(new PlaylistEntry(stamps[i].At, text));
+        }
+        return entries;
+    }
+}
 
 /// <summary>The measurements block ("FileData") every track object carries. null = not measured.</summary>
 public sealed class FileData
@@ -102,6 +153,9 @@ public sealed class Track
     public bool OnDemand { get; init; }
     public IReadOnlyList<string> Tags { get; init; } = [];
     public IReadOnlyList<ArtistInfo> Artists { get; init; } = [];
+
+    /// <summary>An on-demand episode's PlayList, in time order (empty for station tracks).</summary>
+    public IReadOnlyList<PlaylistEntry> Chapters { get; init; } = [];
     public FileData? FileData { get; init; }
 
     /// <summary>When the listener starts hearing it: play start plus the stream's buffering offset.</summary>
@@ -280,6 +334,7 @@ public sealed class PodcastEpisode
         PodcastUrl = PodcastUrl,
         CreationDateHR = BroadcastDate,
         PlayLength = Length,
+        Chapters = PlaylistEntry.Parse(PlayList, Length),
         CompositeRating = CompositeRating,
         Votes = Votes,
         Tags = Tags,

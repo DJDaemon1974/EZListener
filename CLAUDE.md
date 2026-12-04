@@ -58,6 +58,7 @@ Station data rules that are easy to break:
 - Every call is a POST with a JSON body carrying the API ticket as `Token`. The ticket is a JWT from `GET https://radio.ericade.net/get-token/`. The `news` listing (used for podcasts) reads it from `Password` instead.
 - Failures come as `{message:"Failure", subcode, submessage}` - on the data endpoints sometimes with HTTP 200. `PostAsync` turns them into `ApiException`. It retries once with a fresh ticket on data endpoints only; **user endpoints must not be retried** (a repeated login counts against the lockout).
 - Older endpoints return numbers as strings (`"TrackID": "10147"`). Parse through the `J` helpers in `Core\Json.cs` on `JsonNode`; do not introduce typed `JsonSerializer` models for API responses.
+- A podcast episode's `PlayList` is one string of entries run together with no separator (`00:00 Intro00:06 DJ Daemon…01:03:40 Station ID.`; text can end in a digit right before a stamp). `PlaylistEntry.Parse` accepts a stamp only if it does not go backwards and lies within the episode. `PlayerCore.PodcastSegment` picks the entry at `Audio.Position`, shows entries naming "DJ Daemon" or "Coreus" as "Narration" (except station jingles, which start with "ericade.radio"), and cuts at 60 characters.
 - The `Podcast` field on a station track is a URL, not a series name. `Track.OnDemand` (set only by `PodcastEpisode.ToTrack()`) distinguishes an episode picked from the list from a podcast that is on air on station 2.
 
 ### Loudness figures
