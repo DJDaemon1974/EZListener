@@ -69,6 +69,10 @@ The main window measures everything live from the decoded stream, before the vol
 
 `MediaFoundationReader(url)` → `MeterProvider` (peak + volume) → `WaveOut`. Opening a network source blocks, so it runs on a pool thread; a generation counter discards results of a superseded `Play` and tells our own stop apart from a dropped stream. Stopping must drop every buffered sample: live has no pause, Stop silences the output at once and disposes the reader, and each live connection gets a unique `nocache=` query so Media Foundation's network cache cannot replay old audio under current titles. On connect the server sends ~11.5 s of backlog at once (192 kbps), which is what `WebStreamingOffset` (12 s) compensates for. NAudio 3.x differs from 2.x: `ISampleProvider.Read(Span<float>)`, and `WaveOutEvent` is obsolete in favour of `WaveOut`. Check the package's XML docs rather than assuming the 2.x API.
 
+### HTML in podcast descriptions
+
+`About` and `ShowNotes` may hold HTML (in practice mostly `<br>`). It is never given to a browser control: `Core\SafeHtml.cs` tokenises it against a whitelist (p, div, br, hr, h1-h6, b/strong, i/em, u, s, mark, small, big, sub, sup, code, pre, blockquote, ul/ol/li, span, and `a` with an http/https `href` only; all other attributes dropped), and `HtmlFlow.cs` builds WPF `FlowDocument` elements from the tokens, so text only ever lands in `Run`s. Dangerous elements (script, style, iframe, svg…) are removed with their content. Other real HTML elements lose the tag but keep their text. Anything else that looks like a tag stays visible as text: the data uses `<artist, song>` and `<A pirate I was meant to be>` as plain words.
+
 ### Project quirks
 
 - Windows Forms is referenced only for `NotifyIcon` (`TrayIcon.cs`). The implicit `System.Windows.Forms` and `System.Drawing` usings are removed in the csproj; alias them (`Forms`, `Drawing`) where needed.

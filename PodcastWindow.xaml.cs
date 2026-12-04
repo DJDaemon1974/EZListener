@@ -1,7 +1,9 @@
 using System.Collections.ObjectModel;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Documents;
 using System.Windows.Input;
+using System.Windows.Media;
 using EZListener.Core;
 
 namespace EZListener;
@@ -78,8 +80,51 @@ public partial class PodcastWindow : Window
     {
         var episode = EpisodeList.SelectedItem as PodcastEpisode;
         PlayButton.IsEnabled = episode is not null;
-        DetailBox.Text = episode?.Details ?? "";
-        DetailBox.ScrollToHome();
+        ShowDetails(episode);
+    }
+
+    /// <summary>
+    /// The description, show notes and playlist. The first two are HTML from the API: they go
+    /// through the SafeHtml whitelist and are built as WPF elements, never handed to a browser.
+    /// </summary>
+    private void ShowDetails(PodcastEpisode? episode)
+    {
+        var doc = HtmlFlow.NewDocument(this);
+        if (episode is not null)
+        {
+            var dim = (Brush)FindResource("DimBrush");
+            HtmlFlow.Append(doc, episode.About);
+            if (!string.IsNullOrWhiteSpace(episode.ShowNotes))
+            {
+                HtmlFlow.AppendHeading(doc, "SHOW NOTES", dim);
+                HtmlFlow.Append(doc, episode.ShowNotes);
+            }
+            if (!string.IsNullOrWhiteSpace(episode.PlayList))
+            {
+                HtmlFlow.AppendHeading(doc, "PLAYLIST", dim);
+                var entries = PlaylistEntry.Parse(episode.PlayList, episode.Length);
+                if (entries.Count == 0) HtmlFlow.Append(doc, episode.PlayList);
+                else
+                {
+                    var lcd = (Brush)FindResource("LcdDimBrush");
+                    var mono = (FontFamily)FindResource("LcdFont");
+                    foreach (var entry in entries)
+                    {
+                        var stamp = entry.At.TotalHours >= 1 ? entry.At.ToString(@"h\:mm\:ss") : entry.At.ToString(@"mm\:ss");
+                        doc.Blocks.Add(new Paragraph
+                        {
+                            Margin = new Thickness(0),
+                            Inlines =
+                            {
+                                new Run(stamp + "  ") { Foreground = lcd, FontFamily = mono },
+                                new Run(entry.Text),
+                            },
+                        });
+                    }
+                }
+            }
+        }
+        DetailView.Document = doc;
     }
 
     private void Episode_DoubleClick(object sender, MouseButtonEventArgs e) => PlaySelected();

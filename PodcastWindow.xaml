@@ -1,14 +1,15 @@
 <Window x:Class="EZListener.PodcastWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="EZListener - Podcast episodes" Width="560" Height="480" MinWidth="420" MinHeight="320"
+        Title="EZListener - Podcast episodes" Width="560" Height="600" MinWidth="420" MinHeight="420"
         Background="{StaticResource BgBrush}" UseLayoutRounding="True" FontFamily="Segoe UI"
         WindowStartupLocation="CenterScreen">
     <Grid Margin="10">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
-            <RowDefinition Height="*"/>
+            <RowDefinition Height="3*" MinHeight="100"/>
             <RowDefinition Height="Auto"/>
+            <RowDefinition Height="2*" MinHeight="120"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
@@ -50,10 +51,18 @@
             </ListBox.ItemTemplate>
         </ListBox>
 
-        <TextBox x:Name="DetailBox" Grid.Row="2" Margin="0,8,0,0" Height="92" IsReadOnly="True" TextWrapping="Wrap"
-                 VerticalScrollBarVisibility="Auto" FontSize="11.5"/>
+        <!-- Drag to share the height between the list and the description; both grow with the window. -->
+        <GridSplitter Grid.Row="2" Height="8" HorizontalAlignment="Stretch" VerticalAlignment="Center"
+                      Background="Transparent" ResizeDirection="Rows" ResizeBehavior="PreviousAndNext"
+                      ToolTip="Drag to resize"/>
 
-        <Grid Grid.Row="3" Margin="0,8,0,0">
+        <Border Grid.Row="3" BorderBrush="{StaticResource LineBrush}" BorderThickness="1"
+                Background="{StaticResource FieldBrush}">
+            <FlowDocumentScrollViewer x:Name="DetailView" IsToolBarVisible="False" Focusable="False"
+                                      VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"/>
+        </Border>
+
+        <Grid Grid.Row="4" Margin="0,8,0,0">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="Auto"/>
