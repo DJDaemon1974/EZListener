@@ -437,6 +437,15 @@ public partial class MainWindow : Window
         }, DispatcherPriority.Input);
     }
 
+    /// <summary>Starts the loudness readings over from what is heard next.</summary>
+    private void Cls_Click(object sender, RoutedEventArgs e)
+    {
+        _core.Audio.ResetLoudness();
+        _holdDb = -100;
+        _holdAge = 0;
+        UpdateLoudness();
+    }
+
     private void Info_Click(object sender, RoutedEventArgs e) => _app.ShowTrackInfo();
     private void Podcast_Click(object sender, RoutedEventArgs e) => _app.ShowPodcasts();
     private void Chat_Click(object sender, RoutedEventArgs e) => _app.ShowChat();

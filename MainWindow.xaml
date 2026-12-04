@@ -185,6 +185,7 @@
                 </StackPanel>
                 <StackPanel x:Name="StationPanel" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0"/>
                 <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Style="{StaticResource MiniBtn}" Content="CLS" ToolTip="Clear the loudness readings (LUFS, LRA, DR, TPP, PEAK) and measure afresh from now" Click="Cls_Click"/>
                     <Button Style="{StaticResource MiniBtn}" Content="INFO" ToolTip="Track details" Click="Info_Click"/>
                     <Button Style="{StaticResource MiniBtn}" Content="PODCAST" ToolTip="Podcast episodes" Click="Podcast_Click"/>
                     <Button x:Name="ChatButton" Style="{StaticResource MiniBtn}" Content="CHAT" ToolTip="Chat (bridged to Discord)" Click="Chat_Click"/>

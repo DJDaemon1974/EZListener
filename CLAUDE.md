@@ -63,7 +63,7 @@ Station data rules that are easy to break:
 
 ### Loudness figures
 
-The main window measures everything live from the decoded stream, before the volume is applied: `Core\LoudnessMeter.cs` (fed by `AudioPlayer.MeterProvider`) computes LUFS (BS.1770-4 gating), LRA (EBU Tech 3342), DR (TT DR method, 3 s blocks) and true peak (4x polyphase), over what has been heard of the current track. `PlayerCore.ApplyNowPlaying` resets it when the displayed track changes, and every new `Play` starts a fresh meter. PEAK and the L/R bars are the momentary sample peak. The track info window still shows the static per-file figures from the track's `FileData` block (`null` = not measured). The UI label "TPP" is the owner's term for true peak.
+The main window measures everything live from the decoded stream, before the volume is applied: `Core\LoudnessMeter.cs` (fed by `AudioPlayer.MeterProvider`) computes LUFS (BS.1770-4 gating), LRA (EBU Tech 3342), DR (TT DR method, 3 s blocks) and true peak (4x polyphase), over what has been heard of the current track. `PlayerCore.ApplyNowPlaying` resets it when the displayed track changes, the CLS button resets it (and the PEAK hold) on demand, and every new `Play` starts a fresh meter. PEAK and the L/R bars are the momentary sample peak. The track info window still shows the static per-file figures from the track's `FileData` block (`null` = not measured). The UI label "TPP" is the owner's term for true peak.
 
 ### Audio (`Core\AudioPlayer.cs`)
 
